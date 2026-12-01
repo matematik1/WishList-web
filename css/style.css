@@ -61,6 +61,14 @@ main {
     padding: 24px 20px 18px;
     display: flex;
     justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
 }
 
 .page-title {
@@ -88,10 +96,9 @@ main {
 .wish-form {
     width: 100%;
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
-    flex-wrap: wrap;
     gap: 12px;
     padding: 8px 0 18px;
     margin-bottom: 4px;
@@ -361,15 +368,22 @@ main {
 }
 
 @media (min-width: 600px) {
+    .wish-form {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
     .wish-list {
-        grid-template-columns: repeat(2, minmax(0, 300px));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-content: stretch;
     }
 }
 
 @media (min-width: 1024px) {
     main {
-        grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
+        grid-template-columns: minmax(0, 1fr) 220px;
         align-items: start;
+        padding: 16px 32px;
     }
 
     .wish-section {
@@ -382,7 +396,7 @@ main {
     }
 
     .wish-list {
-        grid-template-columns: repeat(3, minmax(0, 300px));
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     }
 
     .total-cost-container {
@@ -398,6 +412,18 @@ main {
 
     .total-cost {
         text-align: center;
+    }
+}
+
+@media (min-width: 1280px) {
+    main {
+        max-width: 1400px;
+    }
+
+    .site-header,
+    .wish-section,
+    .my-wishes {
+        max-width: 1400px;
     }
 }
 
