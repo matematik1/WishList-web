@@ -350,6 +350,38 @@ img {
     font-weight: 700;
 }
 
+.demo-section {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 5px 20px;
+}
+
+/* Підсумок під списком із script.js */
+.demo-section .total-price {
+    width: fit-content;
+    margin: 22px auto 0;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* Бажання з високим пріоритетом (клас додає script.js) */
+.wish-list .wish-card.priority-high {
+    --priority-color: var(--priority-high);
+    --badge-bg: var(--priority-high-bg);
+    --badge-text: var(--priority-high-text);
+    background: linear-gradient(135deg, rgba(246, 211, 206, 0.6), rgba(255, 239, 231, 0.3));
+}
+
+/* Колір рамки за атрибутом data-priority */
+.wish-list .wish-card[data-priority="середній"] {
+    --priority-color: var(--priority-mid);
+}
+
+.wish-list .wish-card[data-priority="низький"] {
+    --priority-color: var(--priority-low);
+}
+
 .total-cost-container {
     position: sticky;
     bottom: 16px;
@@ -456,7 +488,8 @@ img {
     }
 
     .wish-section,
-    .my-wishes {
+    .my-wishes,
+    .demo-section {
         padding-left: 14px;
         padding-right: 14px;
     }
@@ -513,6 +546,10 @@ img {
         width: 100%;
     }
 
+    .demo-section {
+        grid-column: 1 / -1;
+    }
+
     .wish-list {
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     }
@@ -540,7 +577,8 @@ img {
 
     .site-header,
     .wish-section,
-    .my-wishes {
+    .my-wishes,
+    .demo-section {
         max-width: 1400px;
     }
 }
