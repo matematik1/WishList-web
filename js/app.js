@@ -67,10 +67,18 @@ function renderWishes() {
         title.textContent = wish.title;
 
         const cost = document.createElement('p');
-        cost.textContent = `Ціна: ${wish.cost}$`;
+        cost.className = 'wish-price';
+        const costLabel = document.createElement('span');
+        costLabel.className = 'wish-price-label';
+        costLabel.textContent = 'Ціна: ';
+        cost.append(costLabel, `${wish.cost}$`);
+
+        const level = getPriorityLevel(wish.priority);
+        article.classList.add(`wish-card--${level.key}`);
 
         const priority = document.createElement('p');
-        priority.textContent = `Пріоритет: ${wish.priority}`;
+        priority.className = 'wish-priority-badge';
+        priority.textContent = `Пріоритет: ${wish.priority} (${level.label})`;
 
         article.append(title, cost, priority);
 
@@ -86,6 +94,19 @@ function renderWishes() {
     calculateTotalCost();
 }
 
+// Рівень пріоритету: 1-3 високий, 4-7 середній, 8-10 низький
+function getPriorityLevel(priority) {
+    if (priority <= 3) {
+        return { key: 'high', label: 'високий' };
+    }
+
+    if (priority <= 7) {
+        return { key: 'mid', label: 'середній' };
+    }
+
+    return { key: 'low', label: 'низький' };
+}
+
 function calculateTotalCost() {
     const totalCost = wishes.reduce(function(sum, wish) {
         if (!wish.bought) {
@@ -95,6 +116,19 @@ function calculateTotalCost() {
         return sum;
     }, 0);
 
-    document.getElementById('total-cost').textContent =
-        `Загальна вартість: ${totalCost}$`;
+    renderTotalCost(totalCost);
+}
+
+function renderTotalCost(totalCost) {
+    const totalElement = document.getElementById('total-cost');
+
+    const label = document.createElement('span');
+    label.className = 'total-label';
+    label.textContent = 'Загальна вартість';
+
+    const value = document.createElement('strong');
+    value.className = 'total-value';
+    value.textContent = `${totalCost}$`;
+
+    totalElement.replaceChildren(label, value);
 }

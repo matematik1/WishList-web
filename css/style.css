@@ -4,6 +4,7 @@
     box-sizing: border-box;
 }
 
+/* Кольори: 60% - світлий фон, 30% - рожево-золоті, 10% - акцент (кнопка і блок суми) */
 :root {
     --color-background: #F8F2EA;
     --color-card: rgba(255, 248, 239, 0.24);
@@ -12,8 +13,40 @@
     --color-pink-hover: rgba(201, 145, 145, 0.58);
     --color-accent: #B98572;
     --color-gold: #D8BC87;
-    --color-text: #59443B;
-    --color-text-muted: #765D52;
+    --color-primary: #8F4A38;
+    --color-primary-hover: #6E3526;
+    --color-dark: #3B2A24;
+    --color-on-dark: #FFF6EA;
+    --color-gold-light: #F0D9A8;
+    --color-text: #3B2A24;
+    --color-text-muted: #4D372E;
+
+    /* Кольори пріоритету: рамка, фон бейджа, текст бейджа */
+    --priority-high: #B3392F;
+    --priority-high-bg: #F6D3CE;
+    --priority-high-text: #7A1E15;
+    --priority-mid: #B07A10;
+    --priority-mid-bg: #F7E3B0;
+    --priority-mid-text: #5C4000;
+    --priority-low: #3F7D5E;
+    --priority-low-bg: #D3EBDD;
+    --priority-low-text: #1F4D36;
+
+    /* Розміри шрифтів: 14 / 16 / 20 / 28 / 36 px */
+    --fs-small: 0.875rem;
+    --fs-base: 1rem;
+    --fs-h3: 1.25rem;
+    --fs-h2: 1.75rem;
+    --fs-h1: 2.25rem;
+    --font-heading: Georgia, "Times New Roman", serif;
+    --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+
+    /* Відступи */
+    --space-1: 8px;
+    --space-2: 12px;
+    --space-3: 20px;
+    --space-4: 32px;
+
     --color-border: rgba(255, 250, 242, 0.68);
     --shadow-soft: 0 8px 24px rgba(76, 52, 39, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(177, 130, 92, 0.12);
     --shadow-hover: 0 12px 28px rgba(76, 52, 39, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.78), inset 0 -1px 0 rgba(177, 130, 92, 0.16);
@@ -37,9 +70,16 @@ body {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    font-size: 1rem;
-    line-height: 1.45;
+    font-family: var(--font-body);
+    font-size: var(--fs-base);
+    line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+    font-family: var(--font-heading);
+    line-height: 1.25;
 }
 
 main {
@@ -75,8 +115,8 @@ img {
     width: fit-content;
     margin: 0 auto;
     text-align: center;
-    font-size: clamp(2rem, 4vw, 2.5rem);
-    letter-spacing: -0.035em;
+    font-size: clamp(1.75rem, 4vw, var(--fs-h1));
+    letter-spacing: -0.02em;
 }
 
 .wish-section {
@@ -90,7 +130,7 @@ img {
     width: fit-content;
     margin: 8px auto 22px;
     text-align: center;
-    font-size: 1.45rem;
+    font-size: var(--fs-h2);
 }
 
 .wish-form {
@@ -156,32 +196,43 @@ img {
     background: rgba(255, 240, 235, 0.95);
 }
 
-.wish-submit {
+/*
+ * Кнопка «Додати». Вимога "приємно додавати бажання".
+ * Зробив її теракотовою - це єдиний яскравий елемент у формі, тому її одразу видно.
+ * При наведенні вона темнішає, трохи піднімається і збільшується.
+ * Селектор з двома класами, бо .glass нижче перебиває фон кнопки.
+ */
+.wish-form .wish-submit {
     min-height: 44px;
-    padding: 10px 22px;
-    border: 1px solid rgba(158, 105, 91, 0.65);
+    min-width: 120px;
+    padding: 10px 28px;
+    border: 1px solid var(--color-primary-hover);
     border-radius: 10px;
-    background: linear-gradient(135deg, rgba(255, 244, 239, 0.58), var(--color-pink));
-    color: #59443B;
+    background: var(--color-primary);
+    color: #FFFFFF;
     font: inherit;
-    font-size: 0.95rem;
-    font-weight: 650;
-    backdrop-filter: blur(14px) saturate(145%);
-    -webkit-backdrop-filter: blur(14px) saturate(145%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), inset 0 -1px 0 rgba(155, 103, 86, 0.16), 0 6px 16px rgba(76, 52, 39, 0.13);
+    font-size: var(--fs-base);
+    font-weight: 700;
+    text-shadow: none;
+    box-shadow: 0 4px 12px rgba(110, 53, 38, 0.3);
     cursor: pointer;
     transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
-.wish-submit:hover {
-    background: var(--color-pink-hover);
-    box-shadow: var(--shadow-hover);
-    transform: translateY(-1px);
+.wish-form .wish-submit:hover {
+    background: var(--color-primary-hover);
+    box-shadow: 0 10px 22px rgba(110, 53, 38, 0.42);
+    transform: translateY(-2px) scale(1.03);
 }
 
-.wish-submit:active {
-    transform: translateY(0);
-    box-shadow: 0 2px 5px rgba(76, 52, 39, 0.12);
+.wish-form .wish-submit:active {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 2px 6px rgba(110, 53, 38, 0.3);
+}
+
+.wish-form .wish-submit:focus-visible {
+    outline: 3px solid var(--color-gold-light);
+    outline-offset: 3px;
 }
 
 .my-wishes {
@@ -195,7 +246,7 @@ img {
     width: fit-content;
     margin: 10px auto 22px;
     text-align: center;
-    font-size: 1.4rem;
+    font-size: var(--fs-h2);
 }
 
 .wish-list {
@@ -239,19 +290,64 @@ img {
     background: linear-gradient(135deg, rgba(255, 251, 247, 0.48), rgba(255, 239, 231, 0.28));
 }
 
+/* Назва бажання: 16px */
 .wish-list .wish-card .wish-title {
-    margin: 0 0 4px;
-    color: #513A34;
-    font-size: 1.1rem;
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--fs-base);
+    font-weight: 600;
     line-height: 1.3;
     overflow-wrap: anywhere;
     text-align: center;
 }
 
-.wish-list .wish-card p {
+/* Ціна: 28px і жирніша за назву (вимога варіанта) */
+.wish-list .wish-card .wish-price {
     margin: 0;
+    color: var(--color-text);
+    font-size: var(--fs-h2);
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.wish-list .wish-card .wish-price-label {
+    font-size: var(--fs-small);
+    font-weight: 400;
     color: var(--color-text-muted);
-    font-size: 0.95rem;
+}
+
+/* Пріоритет: колір лівої рамки і бейджа залежить від класу high / mid / low */
+.wish-list .wish-card {
+    border-left: 6px solid var(--priority-color, var(--color-accent));
+}
+
+.wish-card--high {
+    --priority-color: var(--priority-high);
+    --badge-bg: var(--priority-high-bg);
+    --badge-text: var(--priority-high-text);
+}
+
+.wish-card--mid {
+    --priority-color: var(--priority-mid);
+    --badge-bg: var(--priority-mid-bg);
+    --badge-text: var(--priority-mid-text);
+}
+
+.wish-card--low {
+    --priority-color: var(--priority-low);
+    --badge-bg: var(--priority-low-bg);
+    --badge-text: var(--priority-low-text);
+}
+
+.wish-list .wish-card .wish-priority-badge {
+    margin: 4px 0 0;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--badge-bg, #EEE);
+    color: var(--badge-text, var(--color-text));
+    font-size: var(--fs-small);
+    font-weight: 700;
 }
 
 .total-cost-container {
@@ -267,11 +363,29 @@ img {
     margin: 24px auto;
 }
 
+/* Блок із загальною сумою */
 .total-cost {
     margin: 0;
     padding: 12px 22px;
-    font-size: clamp(1.25rem, 2.8vw, 1.8rem);
-    font-weight: 650;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.total-label {
+    font-size: var(--fs-small);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.total-value {
+    font-family: var(--font-heading);
+    font-size: var(--fs-h2);
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--color-gold-light);
 }
 
 .site-footer {
@@ -290,8 +404,9 @@ img {
     font-size: 0.9rem;
 }
 
+/* Придбане бажання: сіріє (opacity не беру, бо від нього гірше видно текст) */
 .wish--bought {
-    opacity: 0.6;
+    filter: grayscale(0.7);
 }
 
 .wish--bought .wish-title {
@@ -323,8 +438,11 @@ img {
 }
 
 .total-cost.glass {
-    background: linear-gradient(135deg, rgba(255, 251, 246, 0.46), rgba(255, 238, 226, 0.26));
-    border-color: rgba(255, 252, 247, 0.8);
+    background: var(--color-dark);
+    color: var(--color-on-dark);
+    text-shadow: none;
+    border-color: var(--color-gold);
+    box-shadow: 0 10px 26px rgba(59, 42, 36, 0.35);
 }
 
 .footer-title.glass {
@@ -354,15 +472,15 @@ img {
         width: min(100%, 320px);
     }
 
-    .wish-submit {
-        min-width: 120px;
-    }
-
     .wish-list {
         grid-template-columns: minmax(0, 300px);
     }
 
+    /* На мобільному підпис і сума в один рядок */
     .total-cost {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 12px;
         text-align: center;
     }
 }
