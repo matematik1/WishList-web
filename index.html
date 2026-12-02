@@ -67,6 +67,23 @@
         <section id="demo-section" class="demo-section">
             <h2 class="wishes-title glass">Приклад зі script.js</h2>
 
+            <form id="demo-form" class="wish-form">
+                <label for="demo-name">Назва бажання</label>
+                <input type="text" id="demo-name" class="wish-input glass" placeholder="Назва бажання" required>
+
+                <label for="demo-price">Ціна</label>
+                <input type="number" id="demo-price" class="wish-cost glass" placeholder="Ціна в $" min="0" step="0.01" required>
+
+                <label for="demo-priority">Пріоритет</label>
+                <select id="demo-priority" class="wish-input glass">
+                    <option value="високий">високий</option>
+                    <option value="середній" selected>середній</option>
+                    <option value="низький">низький</option>
+                </select>
+
+                <button type="submit" class="wish-submit glass">Додати</button>
+            </form>
+
             <!-- Статична заглушка: script.js видаляє її при завантаженні -->
             <div id="wishlist" class="wish-list">
                 <article class="wish-card glass wish-placeholder">

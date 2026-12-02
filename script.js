@@ -1,15 +1,12 @@
-// Практика 6 - основи JavaScript (вивід у консоль), практика 7 - робота з DOM.
-// Імена змінних відрізняються від js/app.js, щоб вони не конфліктували.
-
 console.log('script.js підключено');
 
 // Дані: список бажань для тренування
 const demoWishes = [
-    { title: 'Ноутбук', price: 1200, priority: 'високий' },
-    { title: 'Навушники', price: 250, priority: 'середній' },
-    { title: 'Велосипед', price: 600, priority: 'високий' },
-    { title: 'Книга', price: 30, priority: 'низький' },
-    { title: 'Фотокамера', price: 800, priority: 'середній' }
+    { id: 1, title: 'Ноутбук', price: 1200, priority: 'високий' },
+    { id: 2, title: 'Навушники', price: 250, priority: 'середній' },
+    { id: 3, title: 'Велосипед', price: 600, priority: 'високий' },
+    { id: 4, title: 'Книга', price: 30, priority: 'низький' },
+    { id: 5, title: 'Фотокамера', price: 800, priority: 'середній' }
 ];
 
 // Рахує загальну вартість усіх бажань (цикл for)
@@ -51,7 +48,7 @@ for (const wish of demoWishes) {
     console.log(`${wish.title}: ${result}`);
 }
 
-// ---------- Практика 7: вивід списку на сторінку ----------
+// --- Вивід списку на сторінку ---
 
 // Прибираємо статичну заглушку з HTML (динамічне видалення)
 const placeholder = document.querySelector('#wishlist .wish-placeholder');
@@ -78,15 +75,29 @@ function renderWishlist(items) {
         price.className = 'wish-price';
         price.textContent = `${wish.price}$`;
 
-        // data-priority - атрибут із рівнем пріоритету
+        // data-priority - атрибут із рівнем пріоритету, data-id - номер бажання
         card.dataset.priority = wish.priority;
+        card.dataset.id = wish.id;
 
         // Клас додаємо тільки для високого пріоритету
         if (wish.priority === 'високий') {
             card.classList.add('priority-high');
         }
 
-        card.append(name, price);
+        // Список для зміни пріоритету вже доданого бажання
+        const select = document.createElement('select');
+        select.className = 'priority-select';
+        select.setAttribute('aria-label', `Пріоритет: ${wish.title}`);
+
+        for (const level of ['високий', 'середній', 'низький']) {
+            const option = document.createElement('option');
+            option.value = level;
+            option.textContent = level;
+            select.append(option);
+        }
+        select.value = wish.priority;
+
+        card.append(name, price, select);
         listContainer.append(card);
     });
 }
@@ -99,3 +110,49 @@ function updateTotalPrice(items) {
 
 renderWishlist(demoWishes);
 updateTotalPrice(demoWishes);
+
+const demoForm = document.querySelector('#demo-form');
+const demoNameInput = document.querySelector('#demo-name');
+const demoPriceInput = document.querySelector('#demo-price');
+const demoPrioritySelect = document.querySelector('#demo-priority');
+let nextWishId = demoWishes.length + 1;
+
+// Додаткова перевірка: ціна не може бути від'ємною
+demoPriceInput.addEventListener('input', () => {
+    if (demoPriceInput.value !== '' && Number(demoPriceInput.value) < 0) {
+        demoPriceInput.setCustomValidity("Ціна не може бути від'ємною");
+    } else {
+        demoPriceInput.setCustomValidity('');
+    }
+});
+
+// Додає нове бажання з форми в масив і перемальовує список
+demoForm.addEventListener('submit', event => {
+    event.preventDefault();
+
+    const newWish = {
+        id: nextWishId++,
+        title: demoNameInput.value.trim(),
+        price: Number(demoPriceInput.value),
+        priority: demoPrioritySelect.value
+    };
+
+    demoWishes.push(newWish);
+    renderWishlist(demoWishes);
+    updateTotalPrice(demoWishes);
+    demoForm.reset();
+});
+
+// Змінює пріоритет бажання без перемальовування всього списку (делегування)
+listContainer.addEventListener('change', event => {
+    if (!event.target.matches('.priority-select')) {
+        return;
+    }
+
+    const card = event.target.closest('article');
+    const wish = demoWishes.find(item => item.id === Number(card.dataset.id));
+
+    wish.priority = event.target.value;
+    card.dataset.priority = wish.priority;
+    card.classList.toggle('priority-high', wish.priority === 'високий');
+});

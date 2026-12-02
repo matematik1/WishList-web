@@ -365,6 +365,19 @@ img {
     text-align: center;
 }
 
+/* Список зміни пріоритету в картці */
+.priority-select {
+    margin-top: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-card-solid);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--fs-small);
+    cursor: pointer;
+}
+
 /* Бажання з високим пріоритетом (клас додає script.js) */
 .wish-list .wish-card.priority-high {
     --priority-color: var(--priority-high);
