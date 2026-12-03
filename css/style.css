@@ -545,7 +545,7 @@ img {
 
 @media (min-width: 1024px) {
     main {
-        grid-template-columns: minmax(0, 1fr) 220px;
+        grid-template-columns: 3fr 1fr;
         align-items: start;
         padding: 16px 32px;
     }
@@ -564,7 +564,7 @@ img {
     }
 
     .wish-list {
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .total-cost-container {
