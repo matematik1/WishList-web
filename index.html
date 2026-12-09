@@ -100,7 +100,9 @@
                     :url="wish.url"
                     :priority="wish.priority"
                     :purchased="wish.purchased"
+                    :saved="wish.saved || 0"
                     @remove="removeWish"
+                    @deposit="depositWish"
                     @toggle="toggleWish"
                     @priority-change="changePriority"
                 ></wish-item>

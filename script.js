@@ -143,8 +143,26 @@ async function migrateFromLocalStorage() {
 
 // Компонент одного бажання: дані приходять через props, дії передає батьківському через події
 const WishItem = {
-    props: ['id', 'name', 'price', 'url', 'priority', 'purchased'],
-    emits: ['toggle', 'priority-change', 'remove'],
+    props: ['id', 'name', 'price', 'url', 'priority', 'purchased', 'saved'],
+    emits: ['toggle', 'priority-change', 'remove', 'deposit'],
+    data() {
+        return { amount: '' };
+    },
+    computed: {
+        // Скільки відсотків ціни вже накопичено (не більше 100)
+        percent() {
+            return this.price > 0 ? Math.min(100, Math.round(this.saved / this.price * 100)) : 0;
+        }
+    },
+    methods: {
+        // Віддає батьківському суму, яку користувач відклав
+        deposit() {
+            if (this.amount > 0) {
+                this.$emit('deposit', this.id, this.amount);
+            }
+            this.amount = '';
+        }
+    },
     template: `
         <article
             class="wish-card glass"
@@ -154,6 +172,24 @@ const WishItem = {
             <h3 class="wish-title">{{ name }}</h3>
             <p class="wish-price">{{ price }}$</p>
             <a v-if="url" class="wish-link" :href="url" target="_blank" rel="noopener">Посилання</a>
+
+            <!-- Прогрес-бар: ширину заповнення плавно змінює CSS transition -->
+            <div
+                class="progress"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="percent"
+                :aria-label="'Накопичено на ' + name"
+            >
+                <div class="progress__fill" :class="{ 'progress__fill--full': percent === 100 }" :style="{ width: percent + '%' }"></div>
+            </div>
+            <p class="wish-saved">Накопичено {{ saved }}$ з {{ price }}$ ({{ percent }}%)</p>
+
+            <form class="wish-deposit" @submit.prevent="deposit">
+                <input type="number" min="1" step="1" placeholder="Сума, $" v-model.number="amount" :aria-label="'Скільки відкласти на ' + name">
+                <button type="submit">Відкласти</button>
+            </form>
 
             <select
                 class="priority-select"
@@ -210,7 +246,7 @@ Vue.createApp({
             if (stored.length === 0 && localStorage.getItem('seeded') !== 'true') {
                 // Перший запуск: кладемо в сховище початкові бажання
                 for (const wish of demoWishes) {
-                    const item = { ...wish, url: '', purchased: false };
+                    const item = { ...wish, url: '', purchased: false, saved: 0 };
                     await addItem(item);
                     stored.push(item);
                 }
@@ -256,6 +292,13 @@ Vue.createApp({
             await this.saveItem(wish);
         },
 
+        // Додає відкладену суму до накопиченого (не більше ціни) і зберігає
+        async depositWish(id, amount) {
+            const wish = this.items.find(item => item.id === id);
+            wish.saved = Math.min(wish.price, (wish.saved || 0) + amount);
+            await this.saveItem(wish);
+        },
+
         // Видаляє бажання зі списку і зі сховища
         async removeWish(id) {
             this.items = this.items.filter(item => item.id !== id);
@@ -283,7 +326,8 @@ Vue.createApp({
                 price: Number(this.newPrice),
                 url: this.newUrl,
                 priority: this.newPriority,
-                purchased: false
+                purchased: false,
+                saved: 0
             };
             this.items.push(wish);
 
