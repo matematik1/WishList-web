@@ -48,114 +48,103 @@ for (const wish of demoWishes) {
     console.log(`${wish.title}: ${result}`);
 }
 
-// --- Вивід списку на сторінку ---
+// Обрано Vue 3: підключається одним script-тегом без збірки, а шаблони схожі на звичайний HTML.
+// Раніше список малювала функція renderWishlist через DOM API, тепер її замінює компонент WishItem.
 
-// Прибираємо статичну заглушку з HTML (динамічне видалення)
-const placeholder = document.querySelector('#wishlist .wish-placeholder');
-if (placeholder) {
-    placeholder.remove();
-}
+// Компонент одного бажання: дані приходять через props, клік по чекбоксу передає подію батьківському
+const WishItem = {
+    props: ['id', 'name', 'price', 'priority', 'bought'],
+    emits: ['toggle', 'priority-change'],
+    template: `
+        <article
+            class="wish-card glass"
+            :class="{ 'priority-high': priority === 'високий', 'wish--bought': bought }"
+            :data-priority="priority"
+        >
+            <h3 class="wish-title">{{ name }}</h3>
+            <p class="wish-price">{{ price }}$</p>
 
-// Контейнер, у який додаємо картки
-const listContainer = document.querySelector('#wishlist');
+            <select
+                class="priority-select"
+                :value="priority"
+                :aria-label="'Пріоритет: ' + name"
+                @change="$emit('priority-change', id, $event.target.value)"
+            >
+                <option>високий</option>
+                <option>середній</option>
+                <option>низький</option>
+            </select>
 
-// Створює картку для кожного бажання з масиву і додає її в контейнер
-function renderWishlist(items) {
-    listContainer.innerHTML = '';
+            <label class="wish-check">
+                <input type="checkbox" :checked="bought" @change="$emit('toggle', id)">
+                придбано
+            </label>
+        </article>
+    `
+};
 
-    items.forEach(wish => {
-        const card = document.createElement('article');
-        card.className = 'wish-card glass';
-
-        const name = document.createElement('h3');
-        name.className = 'wish-title';
-        name.textContent = wish.title;
-
-        const price = document.createElement('p');
-        price.className = 'wish-price';
-        price.textContent = `${wish.price}$`;
-
-        // data-priority - атрибут із рівнем пріоритету, data-id - номер бажання
-        card.dataset.priority = wish.priority;
-        card.dataset.id = wish.id;
-
-        // Клас додаємо тільки для високого пріоритету
-        if (wish.priority === 'високий') {
-            card.classList.add('priority-high');
+// Головний застосунок: тут лежить стан списку і форми
+Vue.createApp({
+    components: { WishItem },
+    data() {
+        return {
+            items: demoWishes.map(wish => ({ ...wish, bought: false })),
+            newName: '',
+            newPrice: '',
+            newPriority: 'середній',
+            nextId: demoWishes.length + 1
+        };
+    },
+    computed: {
+        // Сума бажань, які ще не куплені (перераховується сама)
+        total() {
+            return this.items
+                .filter(wish => !wish.bought)
+                .reduce((sum, wish) => sum + wish.price, 0);
         }
+    },
+    methods: {
+        // Перемикає «придбано» для бажання з цим id
+        toggleWish(id) {
+            const wish = this.items.find(item => item.id === id);
+            wish.bought = !wish.bought;
+        },
 
-        // Список для зміни пріоритету вже доданого бажання
-        const select = document.createElement('select');
-        select.className = 'priority-select';
-        select.setAttribute('aria-label', `Пріоритет: ${wish.title}`);
+        // Змінює пріоритет бажання
+        changePriority(id, value) {
+            const wish = this.items.find(item => item.id === id);
+            wish.priority = value;
+        },
 
-        for (const level of ['високий', 'середній', 'низький']) {
-            const option = document.createElement('option');
-            option.value = level;
-            option.textContent = level;
-            select.append(option);
+        // Додає нове бажання з форми
+        addWish(event) {
+            const form = event.target;
+
+            this.items.push({
+                id: this.nextId++,
+                title: this.newName,
+                price: Number(this.newPrice),
+                priority: this.newPriority,
+                bought: false
+            });
+
+            this.newName = '';
+            this.newPrice = '';
+            this.newPriority = 'середній';
+
+            // reset() прибирає червону підсвітку полів після очищення
+            this.$nextTick(() => form.reset());
+        },
+
+        // Власне повідомлення, якщо ціна від'ємна
+        checkPrice(event) {
+            const input = event.target;
+            const isNegative = input.value !== '' && Number(input.value) < 0;
+
+            input.setCustomValidity(isNegative ? "Ціна не може бути від'ємною" : '');
         }
-        select.value = wish.priority;
-
-        card.append(name, price, select);
-        listContainer.append(card);
-    });
-}
-
-// Оновлює підсумок під списком (змінюємо вже наявний елемент)
-function updateTotalPrice(items) {
-    const totalElement = document.querySelector('#total-price');
-    totalElement.textContent = `Загальна вартість: ${calcTotalPrice(items)}$`;
-}
-
-renderWishlist(demoWishes);
-updateTotalPrice(demoWishes);
-
-const demoForm = document.querySelector('#demo-form');
-const demoNameInput = document.querySelector('#demo-name');
-const demoPriceInput = document.querySelector('#demo-price');
-const demoPrioritySelect = document.querySelector('#demo-priority');
-let nextWishId = demoWishes.length + 1;
-
-// Додаткова перевірка: ціна не може бути від'ємною
-demoPriceInput.addEventListener('input', () => {
-    if (demoPriceInput.value !== '' && Number(demoPriceInput.value) < 0) {
-        demoPriceInput.setCustomValidity("Ціна не може бути від'ємною");
-    } else {
-        demoPriceInput.setCustomValidity('');
     }
-});
-
-// Додає нове бажання з форми в масив і перемальовує список
-demoForm.addEventListener('submit', event => {
-    event.preventDefault();
-
-    const newWish = {
-        id: nextWishId++,
-        title: demoNameInput.value.trim(),
-        price: Number(demoPriceInput.value),
-        priority: demoPrioritySelect.value
-    };
-
-    demoWishes.push(newWish);
-    renderWishlist(demoWishes);
-    updateTotalPrice(demoWishes);
-    demoForm.reset();
-});
-
-// Змінює пріоритет бажання без перемальовування всього списку (делегування)
-listContainer.addEventListener('change', event => {
-    if (!event.target.matches('.priority-select')) {
-        return;
-    }
-
-    const card = event.target.closest('article');
-    const wish = demoWishes.find(item => item.id === Number(card.dataset.id));
-
-    wish.priority = event.target.value;
-    card.dataset.priority = wish.priority;
-    card.classList.toggle('priority-high', wish.priority === 'високий');
-});
+}).mount('#demo-section');
 
 const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=2';
 

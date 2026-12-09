@@ -369,6 +369,28 @@ img {
     text-align: center;
 }
 
+[v-cloak] {
+    display: none;
+}
+
+/* Чекбокс «придбано» в картці */
+.wish-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: var(--fs-small);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wish-check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+}
+
 /* Список зміни пріоритету в картці */
 .priority-select {
     margin-top: 6px;
