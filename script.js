@@ -156,3 +156,63 @@ listContainer.addEventListener('change', event => {
     card.dataset.priority = wish.priority;
     card.classList.toggle('priority-high', wish.priority === 'високий');
 });
+
+const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=2';
+
+const apiList = document.querySelector('#api-list');
+const apiLoading = document.querySelector('#api-loading');
+const apiError = document.querySelector('#api-error');
+const apiRefreshButton = document.querySelector('#api-refresh');
+
+// Малює картки бажань з даних сервера
+function renderApiWishes(items) {
+    apiList.innerHTML = '';
+
+    items.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'wish-card glass';
+
+        const title = document.createElement('h3');
+        title.className = 'wish-title';
+        title.textContent = item.title;
+
+        const status = document.createElement('p');
+        status.className = 'wish-status';
+        status.textContent = item.completed ? 'вже придбано' : 'ще в планах';
+
+        card.classList.toggle('wish--bought', item.completed);
+        card.append(title, status);
+        apiList.append(card);
+    });
+}
+
+// Завантажує список бажань з API JSONPlaceholder (https://jsonplaceholder.typicode.com/todos?userId=2)
+async function loadApiWishes() {
+    apiLoading.hidden = false;
+    apiError.hidden = true;
+    apiRefreshButton.disabled = true;
+
+    try {
+        const response = await fetch(API_URL);
+
+        if (!response.ok) {
+            throw new Error(`Сервер відповів кодом ${response.status}`);
+        }
+
+        const data = await response.json();
+        renderApiWishes(data);
+    } catch (error) {
+        apiList.innerHTML = '';
+        apiError.textContent = error instanceof TypeError
+            ? 'Список бажань недоступний офлайн'
+            : 'Не вдалося завантажити список. Спробуйте пізніше.';
+        apiError.hidden = false;
+        console.error(error);
+    } finally {
+        apiLoading.hidden = true;
+        apiRefreshButton.disabled = false;
+    }
+}
+
+apiRefreshButton.addEventListener('click', loadApiWishes);
+loadApiWishes();

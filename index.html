@@ -95,6 +95,19 @@
             <p id="total-price" class="total-price glass">Загальна вартість: 0$</p>
         </section>
 
+        <section id="api-section" class="demo-section">
+            <h2 class="wishes-title glass">Бажання з сервера</h2>
+
+            <div class="api-controls">
+                <button type="button" id="api-refresh" class="wish-submit glass">Оновити</button>
+            </div>
+
+            <p id="api-loading" class="api-note glass" hidden>Завантаження…</p>
+            <p id="api-error" class="api-note api-note--error glass" role="alert" hidden></p>
+
+            <div id="api-list" class="wish-list"></div>
+        </section>
+
         <aside id="total-cost-container" class="total-cost-container">
 
             <p id="total-cost" class="total-cost glass">
