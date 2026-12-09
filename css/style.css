@@ -391,6 +391,29 @@ img {
     cursor: pointer;
 }
 
+.wish-link {
+    font-size: var(--fs-small);
+    color: var(--color-primary);
+    overflow-wrap: anywhere;
+}
+
+.wish-remove {
+    margin-top: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--color-primary-hover);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: var(--fs-small);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wish-remove:hover {
+    background: var(--color-primary);
+    color: var(--color-on-dark);
+}
+
 /* Список зміни пріоритету в картці */
 .priority-select {
     margin-top: 6px;

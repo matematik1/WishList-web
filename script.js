@@ -48,21 +48,112 @@ for (const wish of demoWishes) {
     console.log(`${wish.title}: ${result}`);
 }
 
+// ---------- Збереження даних ----------
+// Один запис: { id, title, price, url, priority, purchased }
+
+// localStorage: синхронне сховище, зберігає тільки рядки, тому масив перетворюємо через JSON
+function saveToLocalStorage(items) {
+    localStorage.setItem('wishes', JSON.stringify(items));
+}
+
+// Якщо дані пошкоджені, JSON.parse кине помилку - тоді починаємо з порожнього списку
+function loadFromLocalStorage() {
+    try {
+        const raw = localStorage.getItem('wishes');
+        return raw ? JSON.parse(raw) : [];
+    } catch (error) {
+        console.error('Пошкоджені дані в localStorage:', error);
+        return [];
+    }
+}
+
+// IndexedDB: база WishDB, версія 1, сховище wishes з ключем id
+// Сховище створюється тільки в onupgradeneeded (коли бази ще немає)
+function openDB() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open('WishDB', 1);
+
+        request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains('wishes')) {
+                db.createObjectStore('wishes', { keyPath: 'id' });
+            }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// Додає запис або оновлює наявний з тим самим id (put)
+async function addItem(item) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('wishes', 'readwrite');
+        tx.objectStore('wishes').put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Те саме, що addItem: put замінює запис з таким самим id
+const updateItem = addItem;
+
+// Читає всі записи зі сховища
+async function getAllItems() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('wishes', 'readonly');
+        const request = tx.objectStore('wishes').getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// Видаляє запис за id
+async function deleteItem(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('wishes', 'readwrite');
+        tx.objectStore('wishes').delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Одноразова міграція: якщо сховище порожнє, переносимо дані з localStorage
+// Прапорець migrated не дає зробити це вдруге
+async function migrateFromLocalStorage() {
+    const stored = await getAllItems();
+    if (stored.length > 0 || localStorage.getItem('migrated') === 'true') {
+        return stored;
+    }
+
+    const oldItems = loadFromLocalStorage();
+    for (const item of oldItems) {
+        await addItem(item);
+    }
+
+    localStorage.setItem('migrated', 'true');
+    return oldItems;
+}
+
 // Обрано Vue 3: підключається одним script-тегом без збірки, а шаблони схожі на звичайний HTML.
 // Раніше список малювала функція renderWishlist через DOM API, тепер її замінює компонент WishItem.
 
-// Компонент одного бажання: дані приходять через props, клік по чекбоксу передає подію батьківському
+// Компонент одного бажання: дані приходять через props, дії передає батьківському через події
 const WishItem = {
-    props: ['id', 'name', 'price', 'priority', 'bought'],
-    emits: ['toggle', 'priority-change'],
+    props: ['id', 'name', 'price', 'url', 'priority', 'purchased'],
+    emits: ['toggle', 'priority-change', 'remove'],
     template: `
         <article
             class="wish-card glass"
-            :class="{ 'priority-high': priority === 'високий', 'wish--bought': bought }"
+            :class="{ 'priority-high': priority === 'високий', 'wish--bought': purchased }"
             :data-priority="priority"
         >
             <h3 class="wish-title">{{ name }}</h3>
             <p class="wish-price">{{ price }}$</p>
+            <a v-if="url" class="wish-link" :href="url" target="_blank" rel="noopener">Посилання</a>
 
             <select
                 class="priority-select"
@@ -76,9 +167,11 @@ const WishItem = {
             </select>
 
             <label class="wish-check">
-                <input type="checkbox" :checked="bought" @change="$emit('toggle', id)">
-                придбано
+                <input type="checkbox" :checked="purchased" @change="$emit('toggle', id)">
+                куплено
             </label>
+
+            <button type="button" class="wish-remove" @click="$emit('remove', id)">Видалити</button>
         </article>
     `
 };
@@ -88,52 +181,121 @@ Vue.createApp({
     components: { WishItem },
     data() {
         return {
-            items: demoWishes.map(wish => ({ ...wish, bought: false })),
+            items: [],
             newName: '',
             newPrice: '',
+            newUrl: '',
             newPriority: 'середній',
-            nextId: demoWishes.length + 1
+            storageError: '',
+            useFallback: false
         };
     },
     computed: {
         // Сума бажань, які ще не куплені (перераховується сама)
         total() {
             return this.items
-                .filter(wish => !wish.bought)
+                .filter(wish => !wish.purchased)
                 .reduce((sum, wish) => sum + wish.price, 0);
+        },
+
+        nextId() {
+            return this.items.reduce((max, wish) => Math.max(max, wish.id), 0) + 1;
+        }
+    },
+    // Список беремо зі сховища при запуску сторінки
+    async mounted() {
+        try {
+            const stored = await migrateFromLocalStorage();
+
+            if (stored.length === 0 && localStorage.getItem('seeded') !== 'true') {
+                // Перший запуск: кладемо в сховище початкові бажання
+                for (const wish of demoWishes) {
+                    const item = { ...wish, url: '', purchased: false };
+                    await addItem(item);
+                    stored.push(item);
+                }
+                localStorage.setItem('seeded', 'true');
+            }
+
+            this.items = stored;
+        } catch (error) {
+            // IndexedDB недоступна (наприклад, приватний режим): працюємо через localStorage
+            console.error(error);
+            this.useFallback = true;
+            this.storageError = 'IndexedDB недоступна, дані зберігаються у localStorage';
+            this.items = loadFromLocalStorage();
         }
     },
     methods: {
-        // Перемикає «придбано» для бажання з цим id
-        toggleWish(id) {
+        // Записує зміну в сховище; у запасному режимі зберігає весь масив у localStorage
+        async saveItem(item) {
+            if (this.useFallback) {
+                saveToLocalStorage(this.items);
+                return;
+            }
+
+            try {
+                await updateItem({ ...item });
+            } catch (error) {
+                console.error(error);
+                this.storageError = 'Не вдалося зберегти зміни';
+            }
+        },
+
+        // Перемикає «куплено» для бажання з цим id
+        async toggleWish(id) {
             const wish = this.items.find(item => item.id === id);
-            wish.bought = !wish.bought;
+            wish.purchased = !wish.purchased;
+            await this.saveItem(wish);
         },
 
         // Змінює пріоритет бажання
-        changePriority(id, value) {
+        async changePriority(id, value) {
             const wish = this.items.find(item => item.id === id);
             wish.priority = value;
+            await this.saveItem(wish);
+        },
+
+        // Видаляє бажання зі списку і зі сховища
+        async removeWish(id) {
+            this.items = this.items.filter(item => item.id !== id);
+
+            if (this.useFallback) {
+                saveToLocalStorage(this.items);
+                return;
+            }
+
+            try {
+                await deleteItem(id);
+            } catch (error) {
+                console.error(error);
+                this.storageError = 'Не вдалося видалити зі сховища';
+            }
         },
 
         // Додає нове бажання з форми
-        addWish(event) {
+        async addWish(event) {
             const form = event.target;
 
-            this.items.push({
-                id: this.nextId++,
+            const wish = {
+                id: this.nextId,
                 title: this.newName,
                 price: Number(this.newPrice),
+                url: this.newUrl,
                 priority: this.newPriority,
-                bought: false
-            });
+                purchased: false
+            };
+            this.items.push(wish);
 
             this.newName = '';
             this.newPrice = '';
+            this.newUrl = '';
             this.newPriority = 'середній';
 
             // reset() прибирає червону підсвітку полів після очищення
             this.$nextTick(() => form.reset());
+
+            await this.saveItem(wish);
         },
 
         // Власне повідомлення, якщо ціна від'ємна
