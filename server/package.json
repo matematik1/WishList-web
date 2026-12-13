@@ -1,0 +1,11 @@
+{
+  "name": "wishlist-server",
+  "version": "1.0.0",
+  "description": "Локальний сервер для списку бажань: віддає застосунок і дані через /api/wishes",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "type": "commonjs"
+}

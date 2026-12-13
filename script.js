@@ -432,7 +432,8 @@ Vue.createApp({
     }
 }).mount('#demo-section');
 
-const API_URL = 'https://jsonplaceholder.typicode.com/todos?userId=2';
+// Список бажань віддає наш Node-сервер (папка server), працює, коли застосунок відкрито через нього
+const API_URL = '/api/wishes';
 
 const apiList = document.querySelector('#api-list');
 const apiLoading = document.querySelector('#api-loading');
@@ -453,15 +454,15 @@ function renderApiWishes(items) {
 
         const status = document.createElement('p');
         status.className = 'wish-status';
-        status.textContent = item.completed ? 'вже придбано' : 'ще в планах';
+        status.textContent = `${item.price}$, ${item.purchased ? 'вже придбано' : 'ще в планах'}`;
 
-        card.classList.toggle('wish--bought', item.completed);
+        card.classList.toggle('wish--bought', item.purchased);
         card.append(title, status);
         apiList.append(card);
     });
 }
 
-// Завантажує список бажань з API JSONPlaceholder (https://jsonplaceholder.typicode.com/todos?userId=2)
+// Завантажує список бажань з нашого сервера (GET /api/wishes)
 async function loadApiWishes() {
     apiLoading.hidden = false;
     apiError.hidden = true;
