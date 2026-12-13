@@ -138,6 +138,43 @@ async function migrateFromLocalStorage() {
     return oldItems;
 }
 
+// ---------- Маршрутизація (hash) ----------
+// Адреса сторінки лежить після # (наприклад, index.html#/wishes/3), тому сервер не потрібен.
+// Таблиця маршрутів: шлях -> яку сторінку (view) показати. :id - параметр з адреси.
+const routes = [
+    { path: '/', view: 'home' },
+    { path: '/purchased', view: 'purchased' },
+    { path: '/wishes/:id', view: 'detail' }
+];
+
+// Поточний шлях з адресного рядка
+function getPath() {
+    return location.hash.slice(1) || '/';
+}
+
+// Шукає маршрут за шляхом і витягує параметри; якщо не знайшов - null (сторінка 404)
+function matchRoute(path) {
+    const pathParts = path.split('/').filter(Boolean);
+
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = pathParts[i];
+                return true;
+            }
+            return part === pathParts[i];
+        });
+
+        if (isMatch) return { view: route.view, params };
+    }
+
+    return null;
+}
+
 // Обрано Vue 3: підключається одним script-тегом без збірки, а шаблони схожі на звичайний HTML.
 // Раніше список малювала функція renderWishlist через DOM API, тепер її замінює компонент WishItem.
 
@@ -171,6 +208,7 @@ const WishItem = {
         >
             <h3 class="wish-title">{{ name }}</h3>
             <p class="wish-price">{{ price }}$</p>
+            <a class="wish-link" :href="'#/wishes/' + id">Деталі</a>
             <a v-if="url" class="wish-link" :href="url" target="_blank" rel="noopener">Посилання</a>
 
             <!-- Прогрес-бар: ширину заповнення плавно змінює CSS transition -->
@@ -223,7 +261,9 @@ Vue.createApp({
             newUrl: '',
             newPriority: 'середній',
             storageError: '',
-            useFallback: false
+            useFallback: false,
+            loaded: false,
+            route: matchRoute(getPath())
         };
     },
     computed: {
@@ -234,9 +274,29 @@ Vue.createApp({
                 .reduce((sum, wish) => sum + wish.price, 0);
         },
 
+        // Що показувати у списку: усі бажання або тільки куплені
+        visibleItems() {
+            if (this.route && this.route.view === 'purchased') {
+                return this.items.filter(wish => wish.purchased);
+            }
+            return this.items;
+        },
+
+        // Бажання для сторінки деталей: шукаємо за id з адреси
+        selected() {
+            if (!this.route || this.route.view !== 'detail') return null;
+            return this.items.find(wish => wish.id === Number(this.route.params.id)) || null;
+        },
+
         nextId() {
             return this.items.reduce((max, wish) => Math.max(max, wish.id), 0) + 1;
         }
+    },
+    // Слухаємо зміну адреси: кнопки назад/вперед і кліки по посиланнях теж викликають hashchange
+    created() {
+        window.addEventListener('hashchange', () => {
+            this.route = matchRoute(getPath());
+        });
     },
     // Список беремо зі сховища при запуску сторінки
     async mounted() {
@@ -260,9 +320,24 @@ Vue.createApp({
             this.useFallback = true;
             this.storageError = 'IndexedDB недоступна, дані зберігаються у localStorage';
             this.items = loadFromLocalStorage();
+        } finally {
+            this.loaded = true;
         }
     },
     methods: {
+        // Перетворює бажання на props для компонента WishItem
+        cardProps(wish) {
+            return {
+                id: wish.id,
+                name: wish.title,
+                price: wish.price,
+                url: wish.url,
+                priority: wish.priority,
+                purchased: wish.purchased,
+                saved: wish.saved || 0
+            };
+        },
+
         // Записує зміну в сховище; у запасному режимі зберігає весь масив у localStorage
         async saveItem(item) {
             if (this.useFallback) {
@@ -302,6 +377,11 @@ Vue.createApp({
         // Видаляє бажання зі списку і зі сховища
         async removeWish(id) {
             this.items = this.items.filter(item => item.id !== id);
+
+            // Якщо видалили бажання зі сторінки деталей, повертаємось до списку
+            if (this.route && this.route.view === 'detail') {
+                location.hash = '#/';
+            }
 
             if (this.useFallback) {
                 saveToLocalStorage(this.items);

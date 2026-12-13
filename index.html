@@ -68,47 +68,86 @@
         <section id="demo-section" class="demo-section" v-cloak>
             <h2 class="wishes-title glass">Список на Vue</h2>
 
-            <form class="wish-form" @submit.prevent="addWish">
-                <label for="demo-name">Назва бажання</label>
-                <input type="text" id="demo-name" class="wish-input glass" placeholder="Назва бажання" required v-model.trim="newName">
-
-                <label for="demo-price">Ціна</label>
-                <input type="number" id="demo-price" class="wish-cost glass" placeholder="Ціна в $" min="0" step="0.01" required v-model.number="newPrice" @input="checkPrice">
-
-                <label for="demo-url">Посилання</label>
-                <input type="url" id="demo-url" class="wish-input glass" placeholder="https://..." v-model.trim="newUrl">
-
-                <label for="demo-priority">Пріоритет</label>
-                <select id="demo-priority" class="wish-input glass" v-model="newPriority">
-                    <option value="високий">високий</option>
-                    <option value="середній" selected>середній</option>
-                    <option value="низький">низький</option>
-                </select>
-
-                <button type="submit" class="wish-submit glass">Додати</button>
-            </form>
+            <nav class="route-nav" aria-label="Розділи списку">
+                <a href="#/" :class="{ 'route-nav__link--active': route && route.view === 'home' }">Усі бажання</a>
+                <a href="#/purchased" :class="{ 'route-nav__link--active': route && route.view === 'purchased' }">Куплені</a>
+            </nav>
 
             <p v-if="storageError" class="api-note api-note--error glass" role="alert">{{ storageError }}</p>
+            <p v-if="!loaded" class="api-note glass">Завантаження…</p>
 
-            <div id="wishlist" class="wish-list">
-                <wish-item
-                    v-for="wish in items"
-                    :key="wish.id"
-                    :id="wish.id"
-                    :name="wish.title"
-                    :price="wish.price"
-                    :url="wish.url"
-                    :priority="wish.priority"
-                    :purchased="wish.purchased"
-                    :saved="wish.saved || 0"
-                    @remove="removeWish"
-                    @deposit="depositWish"
-                    @toggle="toggleWish"
-                    @priority-change="changePriority"
-                ></wish-item>
+            <!-- Невідомий маршрут -->
+            <div v-else-if="route === null" class="not-found">
+                <p class="api-note api-note--error glass">Сторінку не знайдено</p>
+                <a href="#/" class="route-back">На головну</a>
             </div>
 
-            <p id="total-price" class="total-price glass">Загальна вартість: {{ total }}$</p>
+            <!-- Деталі одного бажання: /wishes/:id -->
+            <div v-else-if="route.view === 'detail'" class="wish-detail">
+                <a href="#/" class="route-back">&larr; До списку</a>
+
+                <template v-if="selected">
+                    <div class="wish-list wish-list--single">
+                        <wish-item
+                            v-bind="cardProps(selected)"
+                            @remove="removeWish"
+                            @deposit="depositWish"
+                            @toggle="toggleWish"
+                            @priority-change="changePriority"
+                        ></wish-item>
+                    </div>
+
+                    <ul class="wish-facts glass">
+                        <li>Ціна: {{ selected.price }}$</li>
+                        <li>Пріоритет: {{ selected.priority }}</li>
+                        <li>Статус: {{ selected.purchased ? 'куплено' : 'ще не куплено' }}</li>
+                        <li>Посилання:
+                            <a v-if="selected.url" :href="selected.url" target="_blank" rel="noopener">{{ selected.url }}</a>
+                            <span v-else>не вказано</span>
+                        </li>
+                    </ul>
+                </template>
+                <p v-else class="api-note api-note--error glass">Бажання не знайдено</p>
+            </div>
+
+            <!-- Список: / (усі) і /purchased (куплені) -->
+            <template v-else>
+                <form v-if="route.view === 'home'" class="wish-form" @submit.prevent="addWish">
+                    <label for="demo-name">Назва бажання</label>
+                    <input type="text" id="demo-name" class="wish-input glass" placeholder="Назва бажання" required v-model.trim="newName">
+
+                    <label for="demo-price">Ціна</label>
+                    <input type="number" id="demo-price" class="wish-cost glass" placeholder="Ціна в $" min="0" step="0.01" required v-model.number="newPrice" @input="checkPrice">
+
+                    <label for="demo-url">Посилання</label>
+                    <input type="url" id="demo-url" class="wish-input glass" placeholder="https://..." v-model.trim="newUrl">
+
+                    <label for="demo-priority">Пріоритет</label>
+                    <select id="demo-priority" class="wish-input glass" v-model="newPriority">
+                        <option value="високий">високий</option>
+                        <option value="середній" selected>середній</option>
+                        <option value="низький">низький</option>
+                    </select>
+
+                    <button type="submit" class="wish-submit glass">Додати</button>
+                </form>
+
+                <p v-if="route.view === 'purchased' && visibleItems.length === 0" class="api-note glass">Куплених бажань поки немає</p>
+
+                <div id="wishlist" class="wish-list">
+                    <wish-item
+                        v-for="wish in visibleItems"
+                        :key="wish.id"
+                        v-bind="cardProps(wish)"
+                        @remove="removeWish"
+                        @deposit="depositWish"
+                        @toggle="toggleWish"
+                        @priority-change="changePriority"
+                    ></wish-item>
+                </div>
+
+                <p v-if="route.view === 'home'" id="total-price" class="total-price glass">Загальна вартість: {{ total }}$</p>
+            </template>
         </section>
 
         <section id="api-section" class="demo-section">
