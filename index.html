@@ -102,7 +102,7 @@
                         <li>Пріоритет: {{ selected.priority }}</li>
                         <li>Статус: {{ selected.purchased ? 'куплено' : 'ще не куплено' }}</li>
                         <li>Посилання:
-                            <a v-if="selected.url" :href="selected.url" target="_blank" rel="noopener">{{ selected.url }}</a>
+                            <a v-if="safeUrl(selected.url)" :href="safeUrl(selected.url)" target="_blank" rel="noopener">{{ selected.url }}</a>
                             <span v-else>не вказано</span>
                         </li>
                     </ul>
@@ -120,7 +120,7 @@
                     <input type="number" id="demo-price" class="wish-cost glass" placeholder="Ціна в $" min="0" step="0.01" required v-model.number="newPrice" @input="checkPrice">
 
                     <label for="demo-url">Посилання</label>
-                    <input type="url" id="demo-url" class="wish-input glass" placeholder="https://..." v-model.trim="newUrl">
+                    <input type="url" id="demo-url" class="wish-input glass" placeholder="https://..." v-model.trim="newUrl" @input="checkUrl">
 
                     <label for="demo-priority">Пріоритет</label>
                     <select id="demo-priority" class="wish-input glass" v-model="newPriority">

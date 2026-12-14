@@ -48,6 +48,18 @@ for (const wish of demoWishes) {
     console.log(`${wish.title}: ${result}`);
 }
 
+// ---------- Безпека ----------
+// Пропускає тільки http/https посилання. Схеми на кшталт javascript: або data: відкидаються,
+// бо інакше href міг би виконати чужий код при кліку
+function safeUrl(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch (error) {
+        return '';
+    }
+}
+
 // ---------- Збереження даних ----------
 // Один запис: { id, title, price, url, priority, purchased }
 
@@ -186,6 +198,11 @@ const WishItem = {
         return { amount: '' };
     },
     computed: {
+        // Посилання, яке не небезпечне (порожнє, якщо схема не http/https)
+        safeLink() {
+            return safeUrl(this.url);
+        },
+
         // Скільки відсотків ціни вже накопичено (не більше 100)
         percent() {
             return this.price > 0 ? Math.min(100, Math.round(this.saved / this.price * 100)) : 0;
@@ -209,7 +226,7 @@ const WishItem = {
             <h3 class="wish-title">{{ name }}</h3>
             <p class="wish-price">{{ price }}$</p>
             <a class="wish-link" :href="'#/wishes/' + id">Деталі</a>
-            <a v-if="url" class="wish-link" :href="url" target="_blank" rel="noopener">Посилання</a>
+            <a v-if="safeLink" class="wish-link" :href="safeLink" target="_blank" rel="noopener">Посилання</a>
 
             <!-- Прогрес-бар: ширину заповнення плавно змінює CSS transition -->
             <div
@@ -421,6 +438,17 @@ Vue.createApp({
 
             await this.saveItem(wish);
         },
+
+        // Не дає ввести посилання з небезпечною схемою (наприклад, javascript:)
+        checkUrl(event) {
+            const input = event.target;
+            const isBad = input.value !== '' && safeUrl(input.value) === '';
+
+            input.setCustomValidity(isBad ? 'Дозволені лише посилання http:// або https://' : '');
+        },
+
+        // Безпечне посилання для сторінки деталей
+        safeUrl,
 
         // Власне повідомлення, якщо ціна від'ємна
         checkPrice(event) {
