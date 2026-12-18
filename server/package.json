@@ -4,7 +4,8 @@
   "description": "Локальний сервер для списку бажань: віддає застосунок і дані через /api/wishes",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node check.js"
   },
   "license": "ISC",
   "type": "commonjs"

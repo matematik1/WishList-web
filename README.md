@@ -48,3 +48,25 @@ A clean, responsive web application for creating and managing personal wishlists
 - **Secrets:** no keys or passwords in the code. The Node server only serves `index.html`, `script.js`, `css/` and `js/`.
 - **HTTPS:** localhost works over HTTP for development. For the final publication use a host with HTTPS by default (GitHub Pages, Netlify or Vercel).
 
+
+## 🛡️ Server hardening and automated check
+
+- **Paths:** the server decodes the URL inside `try/catch`; a malformed path such as `/%` gets `400` with a JSON error. The folder boundary is checked with `path.resolve` + `path.relative`, and the allow-list is applied to the normalized path, so `/css/..%2fserver%2fserver.js` is a `404`.
+- **Headers on every response:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` with `default-src 'none'`. Scripts are allowed only from the app itself and `https://unpkg.com` (Vue, pinned to 3.5.48 with an `integrity` hash). Everything else (styles, images, fonts, `fetch`) is limited to the same origin; framing, `<base>` and plugins are blocked.
+- **Known trade-off:** the CSP contains `'unsafe-eval'`, because Vue compiles the templates in the browser (`new Function`). Removing it would need precompiled templates and a build step.
+
+### Automated check
+
+```
+cd server
+npm test
+```
+
+`check.js` starts the server on a random free port and checks that:
+
+1. every response (page, CSS, API, 400 and 404 errors) has the three security headers and a CSP without `*`;
+2. service files (`server/*`, `.git`, `README.md`, a bare directory, `..` tricks in encoded form) return `404`;
+3. malformed paths (`/%`, `/%E0%A4%A`, `/%00`) return `400` with JSON and the server stays alive;
+4. normal requests (`/`, `/css/style.css`, `/api/wishes`) still return `200`.
+
+The exit code is `0` when everything passes and `1` otherwise (also if the server fails to start), so the script can be used in CI.
