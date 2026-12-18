@@ -1,301 +1,377 @@
-const DEFAULTS = {
-    deep: "#F8F2EA",
-    mid: "#D8BC87",
-    surge: "#D7AAA8",
-    crest: "#F5E5DC",
-    speed: 0.18,
-    zoom: 2.5,
-    warp: 2.9,
-    ridge: 0.22,
-    sway: 0.18,
-    detail: 3.0,
-    spin: 0.18,
-    hover: 0.27
-};
-
-const QUAD_VERTEX = /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-        vUv = uv;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-    }
-`
-
-const ABYSS_FRAGMENT = /* glsl */ `
-    precision highp float;
-
-    uniform vec2 uResolution;
-    uniform vec3 uDeep;
-    uniform vec3 uMid;
-    uniform vec3 uSurge;
-    uniform vec3 uCrest;
-    uniform float uTime;
-    uniform float uZoom;
-    uniform float uWarp;
-    uniform float uRidge;
-    uniform float uSway;
-    uniform float uSharpness;
-    uniform float uDetail;
-    uniform float uExposure;
-    uniform float uYaw;
-    uniform vec2 uPointer;
-    uniform float uActive;
-    uniform float uHover;
-
-    varying vec2 vUv;
-
-    float hash(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-    }
-
-    /** Value noise with a smoothstep fade, so no cell edges show. */
-    float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        float a = hash(i);
-        float b = hash(i + vec2(1.0, 0.0));
-        float c = hash(i + vec2(0.0, 1.0));
-        float d = hash(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-    }
-
-    /**
-     * Five octaves, each half the amplitude and twice the frequency of the one
-     * before. "oct" fades the tail in by weight rather than by count — dropping
-     * a whole octave at once is visible as a pop.
-     *
-     * The zero-weight octaves are branched around rather than multiplied out:
-     * "oct" is the same for every pixel in a given call, so the branch is
-     * uniform across the wavefront and costs nothing, where letting the noise
-     * run and scaling it by zero would be the most expensive no-op in the file.
-     */
-    float fbm(vec2 p, float oct) {
-        float sum = 0.0;
-        float amp = 0.5;
-        float norm = 0.0;
-        for (int i = 0; i < 5; i++) {
-            float w = clamp(oct - float(i), 0.0, 1.0);
-            if (w > 0.0) {
-                sum += noise(p) * amp * w;
-                norm += amp * w;
-            }
-            p *= 2.03;
-            // Rotated between octaves, which breaks up the lattice alignment
-            // that otherwise shows as faint plaid across the body.
-            p = mat2(0.8, 0.6, -0.6, 0.8) * p;
-            amp *= 0.5;
-        }
-        return sum / max(0.0001, norm);
-    }
-
-    /**
-     * The same stack, ridged.
-     *
-     * Each octave is folded about its midpoint and inverted, so what were the
-     * noise's zero crossings become sharp crests. Squaring the result narrows
-     * them further. That is the difference between a field of blobs and a field
-     * of veins, and it cannot be had by contrast-stretching plain fbm — a
-     * stretch keeps the peaks where the blobs already were, and the whole point
-     * is that the crests land on the boundaries between them.
-     */
-    float ridged(vec2 p, float oct) {
-        float sum = 0.0;
-        float amp = 0.5;
-        float norm = 0.0;
-        for (int i = 0; i < 5; i++) {
-            float w = clamp(oct - float(i), 0.0, 1.0);
-            if (w > 0.0) {
-                float v = 1.0 - abs(noise(p) * 2.0 - 1.0);
-                sum += v * v * amp * w;
-                norm += amp * w;
-            }
-            p *= 2.03;
-            p = mat2(0.8, 0.6, -0.6, 0.8) * p;
-            amp *= 0.5;
-        }
-        return sum / max(0.0001, norm);
-    }
-
-    /**
-     * Four stops with overlapping windows, weighted late — most of the water is
-     * dark and the pale end is meant to be rare. The overlap matters: butted
-     * ranges leave a seam where one blend ends and the next begins, which shows
-     * up as a contour line drawn across the body.
-     */
-    vec3 ramp(float t) {
-        vec3 c = mix(uDeep, uMid, smoothstep(0.05, 0.45, t));
-        c = mix(c, uSurge, smoothstep(0.42, 0.78, t));
-        return mix(c, uCrest, smoothstep(0.74, 1.0, t));
-    }
-
-    void main() {
-        vec2 uv = vUv - 0.5;
-        // Corrected on the wider axis, so the noise cells stay square in any
-        // frame rather than stretching into ovals.
-        uv.x *= uResolution.x / max(1.0, uResolution.y);
-
-        /*
-         * Two clocks. The field rises on its own; the warp crawls sideways at
-         * about a fifth of that rate. Driving both from one time makes the
-         * columns travel with the current they are carving, and the result
-         * slides as a single printed sheet rather than churning.
-         */
-        vec2 p = uv * uZoom - vec2(uYaw, 0.0);
-
-        /*
-         * The pointer doesn't pan the field anymore — it reaches into it. A
-         * radial falloff around the pointer's position, taken in the same
-         * aspect-corrected, pre-zoom space as uv so it holds its size across
-         * Zoom settings, drives a tangential push that curls the current into
-         * a gentle eddy where the water is touched. The same falloff lifts the
-         * ramp value near the end of main, so the flow and the colour react
-         * to the pointer together instead of the whole sheet sliding under it.
-         */
-        vec2 toPointer = uv - uPointer;
-        float influence = uActive * exp(-dot(toPointer, toPointer) * 5.0) * uHover;
-        vec2 tangent = vec2(-toPointer.y, toPointer.x);
-        p += tangent * influence;
-        vec2 flow = vec2(0.0, uTime);
-        vec2 lateral = vec2(uTime * 0.21, 0.0);
-
-        /*
-         * The sway, applied to the coordinate before anything samples it, so
-         * the warp bands, the body and the veining all bend together as one
-         * body of water. Applied to the body field alone it would slide against
-         * a warp that stayed put, and the two would visibly come apart.
-         *
-         * Two waves of different length and rate rather than one. A single sine
-         * has a period, and a period is a beat — the water returns to the same
-         * shape on a count you can follow, which is the tell that it is a
-         * texture being pushed rather than something moving. Crossed like this
-         * the pattern only repeats when both come back round together, which at
-         * these frequencies is far longer than anyone watches.
-         *
-         * The vertical partner is a third the strength and driven by the
-         * already-swayed x, so the rise and fall follows the horizontal bend
-         * instead of running independently of it. Pure side-to-side reads as a
-         * sheet sliding; the small rise against it is what gives it volume.
-         */
-        float sway = sin(p.y * 1.9 - uTime * 1.3) * 0.55
-                   + sin(p.y * 3.7 + uTime * 0.9 + 1.7) * 0.25;
-        p.x += sway * uSway;
-        p.y += sin(p.x * 2.3 + uTime * 1.1) * uSway * 0.35;
-
-        /*
-         * The two warp bands, sampled on a coordinate squashed to a third of its
-         * height. That squash is the whole reason this reads as current: the
-         * bands vary slowly up the frame and quickly across it, so the
-         * displacement they apply is long and vertical. Sampled square, the same
-         * two fields warp the body into an even mottle with no direction in it.
-         */
-        vec2 wq = p * vec2(1.0, 0.32);
-        vec2 warp = vec2(
-            fbm(wq + lateral, uDetail),
-            fbm(wq + lateral * 1.4 + vec2(4.3, 2.1), uDetail)
-        );
-        vec2 push = warp * uWarp;
-
-        float calm = fbm(p + push - flow, uDetail);
-        // The veining runs finer than the body and drifts a little faster, so
-        // the two never lock together into one shape.
-        float veins = ridged(p * 1.35 + push * 0.8 - flow * 1.15, uDetail);
-
-        float v = mix(calm, veins, uRidge);
-        v = clamp(pow(clamp(v, 0.0, 1.0), uSharpness) * uExposure, 0.0, 1.0);
-        // The same influence that curls the current also pales it, so the
-        // touched water reads brighter rather than just differently shaped.
-        v = clamp(v + influence * 0.6, 0.0, 1.0);
-
-        vec3 col = ramp(v);
-        gl_FragColor = vec4(col, 1.0);
-    }
-`
-
-let time = 0;
-let yaw = 0;
-let pointerX = 0, pointerY = 0;
-let targetPointerX = 0, targetPointerY = 0;
-let active = 0, targetActive = 0;
-let lastT = performance.now();
-let renderer; 
-
-let uniforms;
-
-window.addEventListener('DOMContentLoaded', () => {
+// Все в функції, щоб змінні не змішувались з іншими скриптами
+(function () {
+    // Контейнер для фону і полотно в ньому
     const container = document.getElementById('bg-container');
-    if (!container) return;
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
 
-    uniforms = {
-        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-        uDeep: { value: new THREE.Color(DEFAULTS.deep) },
-        uMid: { value: new THREE.Color(DEFAULTS.mid) },
-        uSurge: { value: new THREE.Color(DEFAULTS.surge) },
-        uCrest: { value: new THREE.Color(DEFAULTS.crest) },
-        uTime: { value: 0 },
-        uZoom: { value: DEFAULTS.zoom },
-        uWarp: { value: DEFAULTS.warp },
-        uRidge: { value: 0.25 },
-        uSway: { value: DEFAULTS.sway },
-        uSharpness: { value: 0.7 }, 
-        uDetail: { value: DEFAULTS.detail },
-        uExposure: { value: 1.05 },
-        uYaw: { value: 0 },
-        uPointer: { value: new THREE.Vector2(0, 0) },
-        uActive: { value: 0 },
-        uHover: { value: DEFAULTS.hover }
-    };
+    // ctx - щоб малювати на полотні
+    const ctx = canvas.getContext('2d');
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    const scene = new THREE.Scene();
-    const camera = new THREE.Camera();
+    // Приховане полотно для плям: вони не рухаються, тому малюю їх один раз
+    const bg = document.createElement('canvas');
+    const bgCtx = bg.getContext('2d');
 
-    renderer.setPixelRatio(0.50); // Adjust pixel ratio for performance
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let rafId = null;
 
-    const material = new THREE.ShaderMaterial({
-        vertexShader: QUAD_VERTEX,
-        fragmentShader: ABYSS_FRAGMENT,
-        uniforms: uniforms,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false
-    });
+    // Одна пляма: центр, радіус, колір
+    function drawBlob(x, y, radius, color) {
+        const gradient = bgCtx.createRadialGradient(x, y, 0, x, y, radius);
+        gradient.addColorStop(0, color);
+        gradient.addColorStop(1, 'rgba(248, 242, 234, 0)');
+        bgCtx.fillStyle = gradient;
+        bgCtx.fillRect(0, 0, viewW, viewH);
+    }
 
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh);
+    // Лінійний градієнт
+    function drawLinear(x, y, width, height, color1, color2) {
+        const gradient = bgCtx.createLinearGradient(x, y, x + width, y + height);
+        gradient.addColorStop(0, color1);
+        gradient.addColorStop(1, color2);
+        bgCtx.fillStyle = gradient;
+        bgCtx.fillRect(0, 0, viewW, viewH);
+    }
+
+    // Фон із плямами
+    function renderBackground() {
+        bgCtx.fillStyle = '#dfcece';
+        bgCtx.fillRect(0, 0, viewW, viewH);
+
+        const size = Math.max(viewW, viewH);
+        drawBlob(viewW * 0, viewH * 0, size / 2, '#ff00009c');
+        drawBlob(viewW * 1, viewH * 0, size / 2, '#ff00009c');
+        drawBlob(viewW * 0, viewH * 1, size / 2, '#ff00009c');
+        drawBlob(viewW * 1, viewH * 1, size / 2, '#ff00009c');
+    }
+
+    // Нахил смуг
+    const ANGLE = -Math.PI / 6;
+
+    // Максимум, який дає формула (1 / 21.7), щоб привести її до 0..1
+    const FORMULA_MAX = 0.0461;
+
+    // Розмиття боків: смуга малюється кількома шарами
+    // EDGE_ALPHA - прозорість на краю (1 - різкий край, 0.1 - м'який)
+    // SIDE_FADE - яка частина ширини розмивається, SIDE_LAYERS - кількість шарів
+    const EDGE_ALPHA = 0.1;
+    const SIDE_FADE = 0.25;
+    const SIDE_LAYERS = 4;
+
+    // Скільки смуга виходить за екран, перш ніж з'явитись знову справа
+    const PAD = 240;
+
+    // Сніг: SNOW_MAX - найбільша кількість сніжинок, SNOW_ALPHAS - різні прозорості
+    const SNOW_MAX = 250;
+    const SNOW_ALPHAS = [0.25, 0.4, 0.55, 0.7];
+
+    // Смуги-хвилі: у кожної своя швидкість і форма, а колір один (червоний і білий по черзі, як льодяник)
+    // min / max - діапазон швидкості, every - як часто формула дає нове значення (у кадрах)
+    // ampMin / ampMax - висота хвилі, lenMin / lenMax - довжина хвилі
+    // place - де середина смуги спочатку (0..1 уздовж екрана), cover - ширина смуги (у частках reach)
+    // color - колір, alpha - прозорість
+    const ribbons = [
+        { min: 0.1, max: 0.6, every: 30, ampMin: 30, ampMax: 140, lenMin: 240, lenMax: 520,
+          place: 0.88, cover: 0.55, color: '#ff8f8f', alpha: 0.22, shift: 0 },
+        { min: 0.15, max: 0.444, every: 41, ampMin: 50, ampMax: 170, lenMin: 300, lenMax: 640,
+          place: 0.68, cover: 0.65, color: '#ff0000', alpha: 0.24, shift: 1.7 },
+        { min: 0.09, max: 0.5, every: 23, ampMin: 20, ampMax: 100, lenMin: 180, lenMax: 400,
+          place: 0.42, cover: 0.8, color: '#ff8989', alpha: 0.22, shift: 3.1 },
+        { min: 0.12, max: 0.77, every: 37, ampMin: 40, ampMax: 150, lenMin: 220, lenMax: 480,
+          place: 0.05, cover: 0.5, color: '#ff0000', alpha: 0.22, shift: 2.3 }
+    ];
+
+    // Службові поля: x - позиція, phase - зсув хвилі, raw / i - стан формули швидкості,
+    // speed - нова швидкість, current - поточна, timer - скільки кадрів минуло до нового значення формули
+    for (const ribbon of ribbons) {
+        ribbon.x = 0;
+        ribbon.width = 0;
+        ribbon.phase = 0;
+        ribbon.raw = 0;
+        ribbon.i = 0;
+        ribbon.speed = ribbon.min;
+        ribbon.current = ribbon.min;
+        ribbon.timer = ribbon.every;
+    }
+
+    // Малюємо в меншій роздільності і розтягуємо: смуги м'які, різниці не видно, а заливати треба менше пікселів
+    const RENDER_SCALE = 0.5;
+    let viewW = 0;  // розмір вікна в пікселях сторінки
+    let viewH = 0;
+    let reach = 0;  // половина діагоналі екрана
+    let frameId = null;          // номер запланованого кадру, null - анімація зупинена
+    let lastTime = 0;            // час попереднього кадру
+    const STEP_MS = 1000 / 60;   // скільки мілісекунд триває один "кадр" при 60 Гц
+
+    // Чи просить користувач менше руху (налаштування системи)
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    // Моя формула з Python:
+    // time = float(f"{math.fabs((math.sin(start + i - (end - time) * math.fabs(math.pi - time))))/21.7:.4f}")
+    // time тут це state.raw, i це state.i. Результат ділимо на FORMULA_MAX, виходить t від 0 до 1
+    function formulaStep(state, start, end) {
+        const value = Math.abs(Math.sin(start + state.i - (end - state.raw) * Math.abs(Math.PI - state.raw))) / 21.7;
+        state.raw = Math.round(value * 10000) / 10000;
+        state.i += 1;
+        return Math.min(state.raw / FORMULA_MAX, 1);
+    }
+
+    // Нова швидкість: t з формули розтягуємо на min..max
+    function nextSpeed(ribbon) {
+        const t = formulaStep(ribbon, ribbon.min, ribbon.max);
+        ribbon.speed = ribbon.min + (ribbon.max - ribbon.min) * t;
+    }
+
+    // Форма хвилі від швидкості: швидше - вища і коротша
+    function waveShape(ribbon) {
+        const t = (ribbon.current - ribbon.min) / (ribbon.max - ribbon.min);
+        return {
+            amp: ribbon.ampMin + (ribbon.ampMax - ribbon.ampMin) * t,
+            length: ribbon.lenMax - (ribbon.lenMax - ribbon.lenMin) * t
+        };
+    }
+
+    // Ширина смуг залежить від розміру екрана
+    function updateWidths() {
+        for (const ribbon of ribbons) {
+            ribbon.width = ribbon.cover * reach;
+        }
+    }
+
+    // Розставляємо смуги: place - це середина смуги
+    function startRibbons() {
+        for (const ribbon of ribbons) {
+            ribbon.x = (ribbon.place - 0.5) * reach * 2 - ribbon.width / 2;
+        }
+    }
+
+    // Сніжинки: випадкове місце, розмір, швидкість і прозорість
+    let snow = [];
+    function makeSnow() {
+        const count = Math.min(SNOW_MAX, Math.round(viewW * viewH / 5000));
+        snow = [];
+        for (let n = 0; n < count; n++) {
+            const r = 1 + Math.random() * 4;
+            snow.push({
+                x: Math.random() * viewW,
+                y: Math.random() * viewH,
+                r: r,
+                speed: 0.5 + r * 0.45 + Math.random() * 0.5,
+                swing: Math.random() * Math.PI * 2,
+                alphaIndex: Math.floor(Math.random() * SNOW_ALPHAS.length)
+            });
+        }
+    }
+
+    // Сніжинки падають вниз і трохи хитаються; внизу з'являються знову зверху
+    function moveSnow(step) {
+        for (const flake of snow) {
+            flake.y += flake.speed * step;
+            flake.swing += 0.02 * step;
+            flake.x += Math.sin(flake.swing) * 0.4 * step;
+            if (flake.y > viewH + flake.r) {
+                flake.y = -flake.r;
+                flake.x = Math.random() * viewW;
+            }
+        }
+    }
+
+    // Малює сніг: сніжинки однакової прозорості в один шлях
+    function drawSnow() {
+        ctx.fillStyle = '#dfcece';
+        SNOW_ALPHAS.forEach((alpha, alphaIndex) => {
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            for (const flake of snow) {
+                if (flake.alphaIndex === alphaIndex) {
+                    ctx.moveTo(flake.x + flake.r, flake.y);
+                    ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+                }
+            }
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+    }
+
+    // Розмір під вікно і перемальовуємо фон
+    function resize() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.round(viewW * RENDER_SCALE);
+        canvas.height = Math.round(viewH * RENDER_SCALE);
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        bg.width = canvas.width;
+        bg.height = canvas.height;
+        bgCtx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+        reach = Math.hypot(viewW, viewH) / 2;
+        renderBackground();
+        updateWidths();
+        startRibbons();
+        makeSnow();
+    }
+
+    // Зсуви хвилі для точок контуру: рахуємо один раз на смугу, а не окремо для кожного шару
+    const POINT_STEP = 14;
+    let offsets = new Float32Array(0);
+
+    // Одна смуга
+    function drawRibbon(ribbon, shape) {
+        const k = (Math.PI * 2) / shape.length;
+        const top = -reach;
+        const bottom = reach;
+        const count = Math.floor((bottom - top) / POINT_STEP) + 1;
+
+        if (offsets.length < count) {
+            offsets = new Float32Array(count);
+        }
+        // Зсув хвилі в кожній точці y
+        for (let n = 0; n < count; n++) {
+            const y = top + n * POINT_STEP;
+            const a = Math.sin(y * k + ribbon.phase + ribbon.shift) * shape.amp;
+            const b = Math.sin(y * k * 0.5 - ribbon.phase * 0.7 + ribbon.shift) * shape.amp * 0.4;
+            offsets[n] = a + b;
+        }
+
+        // Контур смуги, звужений з боків на inset
+        function path(inset) {
+            ctx.beginPath();
+            // Лівий край
+            for (let n = 0; n < count; n++) {
+                const x = ribbon.x + inset + offsets[n];
+                const y = top + n * POINT_STEP;
+                if (n === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+            }
+            // Правий край
+            for (let n = count - 1; n >= 0; n--) {
+                ctx.lineTo(ribbon.x + ribbon.width - inset + offsets[n], top + n * POINT_STEP);
+            }
+            ctx.closePath();
+        }
+
+        ctx.fillStyle = ribbon.color;
+        let previous = 0;
+        for (let n = 0; n < SIDE_LAYERS; n++) {
+            // u = 0 на краю, 1 в середині
+            const u = n / (SIDE_LAYERS - 1);
+            const smooth = u * u * (3 - 2 * u);
+
+            // Прозорість, яка має вийти після цього шару
+            const target = ribbon.alpha * (EDGE_ALPHA + (1 - EDGE_ALPHA) * smooth);
+            // Шари накладаються, тому рахую прозорість самого шару
+            const layerAlpha = 1 - (1 - target) / (1 - previous);
+            previous = target;
+
+            path((ribbon.width / 2) * SIDE_FADE * u);
+            ctx.globalAlpha = layerAlpha;
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    // Рух: step - скільки "кадрів по 60 Гц" минуло з попереднього кадру
+    function update(step) {
+        for (const ribbon of ribbons) {
+            // Нове значення формули, коли минуло every кадрів
+            ribbon.timer += step;
+            if (ribbon.timer >= ribbon.every) {
+                ribbon.timer -= ribbon.every;
+                nextSpeed(ribbon);
+            }
+            // Плавне наближення до нової швидкості не залежить від кількості кадрів
+            ribbon.current += (ribbon.speed - ribbon.current) * (1 - Math.pow(1 - 0.05, step));
+            ribbon.phase += ribbon.current * 0.25 * step;
+
+            // Їде вліво, вийшла за екран - з'являється справа
+            ribbon.x -= ribbon.current * 9 * step;
+            if (ribbon.x + ribbon.width + PAD < -reach) {
+                ribbon.x = reach + PAD;
+            }
+        }
+        moveSnow(step);
+    }
+
+    // Малює один кадр (без руху)
+    function renderFrame() {
+        // Якщо розмір вікна 0, кадр пропускаємо
+        if (canvas.width <= 0 || canvas.height <= 0) {
+            return;
+        }
+
+        // Фон уже в потрібній роздільності, малюємо його без масштабу
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(bg, 0, 0);
+
+        // Далі малюємо в розмірах сторінки, а масштаб зменшує їх до розміру полотна
+        ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+
+        // Повертаємо координати, щоб смуги йшли навскіс
+        ctx.save();
+        ctx.translate(viewW / 2, viewH / 2);
+        ctx.rotate(ANGLE);
+        for (const ribbon of ribbons) {
+            drawRibbon(ribbon, waveShape(ribbon));
+        }
+        ctx.restore();
+
+        // Сніг поверх усього
+        drawSnow();
+    }
+
+    // Цикл анімації: now - час кадру від браузера (мс)
+    function animate(now) {
+        // Різниця з попереднім кадром; не більше 50 мс, щоб після паузи не було стрибка
+        const dt = Math.max(0, Math.min(now - lastTime, 50));
+        lastTime = now;
+
+        update(dt / STEP_MS);
+        renderFrame();
+        frameId = requestAnimationFrame(animate);
+    }
+
+    function start() {
+        if (frameId !== null) {
+            return;
+        }
+        lastTime = performance.now();
+        frameId = requestAnimationFrame(animate);
+    }
+
+    function stop() {
+        if (frameId === null) {
+            return;
+        }
+        cancelAnimationFrame(frameId);
+        frameId = null;
+    }
+
+    // Анімація йде, лише коли вкладку видно і користувач не просив менше руху
+    function updateMotion() {
+        if (document.hidden || reduceMotion.matches) {
+            stop();
+            if (reduceMotion.matches) {
+                renderFrame();
+            }
+        } else {
+            start();
+        }
+    }
+
+    document.addEventListener('visibilitychange', updateMotion);
+    reduceMotion.addEventListener('change', updateMotion);
 
     window.addEventListener('resize', () => {
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+        resize();
+        // Якщо анімація стоїть, після зміни розміру треба перемалювати кадр
+        if (frameId === null) {
+            renderFrame();
+        }
     });
 
-    function animate() {
-        requestAnimationFrame(animate);
-
-        const now = performance.now();
-        let dt = (now - lastT) / 1000;
-        lastT = now;
-        if (dt > 0.05) dt = 0.05;
-            
-        time += dt * DEFAULTS.speed;
-        yaw += dt * DEFAULTS.spin;
-
-        pointerX += (targetPointerX - pointerX) * (1 - Math.exp(-dt * 8));
-        pointerY += (targetPointerY - pointerY) * (1 - Math.exp(-dt * 8));
-        active += (targetActive - active) * (1 - Math.exp(-dt * 3));
-
-        uniforms.uTime.value = time;
-        uniforms.uYaw.value = yaw;
-        uniforms.uPointer.value.set(pointerX, pointerY);
-        uniforms.uActive.value = active;
-            
-        renderer.render(scene, camera);
-    }
-
-    container.appendChild(renderer.domElement);
-    window.dispatchEvent(new Event('resize'));
-    animate();
-});
+    resize();
+    updateMotion();
+})();
